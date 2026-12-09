@@ -13,11 +13,29 @@ jobs:
       - name: Depoyu İndir
         uses: actions/checkout@v4
 
-      - name: ZIP Projesini Çıkar
+      - name: Proje Klasörünü Hazırla
+        id: prep
         run: |
           mkdir -p build_src
-          ZIP_FILE=$(ls -1 *.zip | head -n 1)
-          unzip -o "$ZIP_FILE" -d build_src
+          for z in *.zip; do
+            [ -e "$z" ] || continue
+            echo "ZIP açılıyor: $z"
+            unzip -o "$z" -d build_src
+          done
+
+          SETTINGS_FILE=$(find . -name "settings.gradle.kts" | head -n 1)
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "HATA: settings.gradle.kts bulunamadı! Depoya hidden-camera-finder-android.zip yüklenmemiş."
+            echo "--- Depodaki dosyalar ---"
+            ls -la
+            echo "--- ZIP içeriği ---"
+            ls -la build_src || true
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+          echo "Proje dizini bulundu: $PROJECT_DIR"
 
       - name: JDK 17 Kurulumu
         uses: actions/setup-java@v4
@@ -25,8 +43,13 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Android SDK Lisanslarını Onayla
-        run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
+      - name: Android SDK Yapılandır
+        run: |
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ -n "$SDK_DIR" ]; then
+            echo "sdk.dir=$SDK_DIR" > "${{ steps.prep.outputs.project_dir }}/local.properties"
+            yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          fi
 
       - name: Gradle 8.7 Kurulumu
         uses: gradle/actions/setup-gradle@v4
@@ -34,13 +57,12 @@ jobs:
           gradle-version: '8.7'
 
       - name: Debug APK Derle
-        working-directory: build_src
-        run: gradle assembleDebug --stacktrace
+        working-directory: ${{ steps.prep.outputs.project_dir }}
+        run: gradle assembleDebug --no-daemon
 
       - name: APK Dosyasını Yükle
         uses: actions/upload-artifact@v4
         with:
           name: GizliKameraBulucu-APK
-          path: build_src/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ steps.prep.outputs.project_dir }}/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
-
