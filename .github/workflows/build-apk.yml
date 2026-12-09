@@ -1,1 +1,46 @@
+name: Otomatik Android APK Derleme
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Depoyu İndir
+        uses: actions/checkout@v4
+
+      - name: ZIP Projesini Çıkar
+        run: |
+          mkdir -p build_src
+          ZIP_FILE=$(ls -1 *.zip | head -n 1)
+          unzip -o "$ZIP_FILE" -d build_src
+
+      - name: JDK 17 Kurulumu
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Android SDK Lisanslarını Onayla
+        run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
+
+      - name: Gradle 8.7 Kurulumu
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Debug APK Derle
+        working-directory: build_src
+        run: gradle assembleDebug --stacktrace
+
+      - name: APK Dosyasını Yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: GizliKameraBulucu-APK
+          path: build_src/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
 
